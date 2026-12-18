@@ -1,0 +1,54 @@
+name: Desktop builds
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.93.0
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --release --all-targets -- -D warnings
+      - run: cargo test --locked --release
+      - run: cargo build --locked --release
+      - name: Package Debian build
+        if: runner.os == 'Linux'
+        run: |
+          ./packaging/debian.sh
+          mkdir release
+          cp target/*.deb release/
+      - name: Package Windows build
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory release/assets -Force
+          Copy-Item target/release/maintenance.exe, README.md, LICENSE, LICENSE.release release/
+          Copy-Item assets/alpine.png release/assets/
+      - name: Launch WinUI and inspect memory
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          if (!(Get-AppxPackage Microsoft.WindowsAppRuntime.1.8)) {
+            $installer = Join-Path $env:RUNNER_TEMP 'WindowsAppRuntimeInstall-x64.exe'
+            Invoke-WebRequest https://aka.ms/windowsappsdk/1.8/latest/windowsappruntimeinstall-x64.exe -OutFile $installer
+            $signature = Get-AuthenticodeSignature $installer
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation,') { throw 'Invalid runtime signature' }
+            $setup = Start-Process $installer -ArgumentList '--quiet' -PassThru -Wait
+            if ($setup.ExitCode -ne 0) { throw "Runtime installation failed $($setup.ExitCode)" }
+          }
+          $process = Start-Process ./release/maintenance.exe -ArgumentList '--smoke-test' -PassThru
+          if (!$process.WaitForExit(60000)) { $process.Kill(); throw 'WinUI startup timed out' }
+          if ($process.ExitCode -ne 0) { throw "WinUI failed $($process.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maintenance-${{ runner.os }}-x64
+          path: release/
+          if-no-files-found: error
