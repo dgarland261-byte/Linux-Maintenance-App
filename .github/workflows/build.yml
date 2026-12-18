@@ -7,11 +7,12 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements.txt
+      - run: .\Setup.cmd
+      - run: .\.venv\Scripts\python.exe -m unittest discover -s tests -v
       - name: Launch WinUI
         shell: pwsh
         run: |
@@ -25,10 +26,19 @@ jobs:
             if ($setup.ExitCode -ne 0) { echo "::error::Runtime installer failed $($setup.ExitCode)"; exit 1 }
           }
           } catch { echo "::error::Runtime setup failed $_"; exit 1 }
-          $p = Start-Process python -ArgumentList '-u app.py --smoke-test' -PassThru -RedirectStandardError errors.txt -RedirectStandardOutput smoke.txt
+          $p = Start-Process .\.venv\Scripts\python.exe -ArgumentList '-u app.py --smoke-test' -PassThru -RedirectStandardError errors.txt -RedirectStandardOutput smoke.txt
           if (!$p.WaitForExit(90000)) { $p.Kill() }
           if (!(Select-String -Quiet -Path smoke.txt -Pattern SMOKE_OK)) {
             $err = (Get-Content errors.txt -Tail 8) -join ' '
             echo "::error::WinUI smoke failure $err"
             exit 1
           }
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - run: sudo apt-get update && sudo apt-get install -y python3-tk python3-pil.imagetk xvfb xauth
+      - run: /usr/bin/python3 -B -m unittest discover -s tests -v
+      - run: xvfb-run -a /usr/bin/python3 -B app.py --smoke-test
+      - run: ./packaging/debian.sh

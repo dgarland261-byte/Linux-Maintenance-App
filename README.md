@@ -1,102 +1,52 @@
-# Maintenance 2.0
+# Maintenance 2.0 for Linux and Windows
 
-Maintenance is a read-only Rust desktop utility for Linux and Windows 11 x64.
-Both editions have the same dashboard, light and dark themes, individual checks,
-combined reports and in-memory history. The Linux UI uses egui with OpenGL.
-The Windows UI uses native WinUI 3 controls and XAML through Rust's
-`winio-winui3` bindings. No Python, GTK, PowerShell or webview is needed at runtime.
+Maintenance is a Python desktop app for read-only computer checks. It uses native WinUI 3 controls on Windows and Tk with Pillow on Linux. Checks run when you request them. There is no background monitor, update installer or automatic cleanup.
 
-## Run a release
+[Download the latest release](https://github.com/dgarland261-byte/Linux-Maintenance-App/releases/latest)
 
-**Windows 11 x64** — Install the [Microsoft Windows App Runtime 1.8 x64](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads-archive#windows-app-sdk-18)
-if missing. The [Microsoft runtime installer](https://aka.ms/windowsappsdk/1.8/latest/windowsappruntimeinstall-x64.exe)
-is separate from the app. Extract the entire ZIP and open `maintenance.exe`.
-Keep the `assets` folder beside it. This build is unsigned. Windows may show a
-reputation warning. Review the source or build locally if unsure.
+## Windows 11 x64
 
-**Linux amd64** — The Debian package targets glibc 2.39 or later, such as Ubuntu
-24.04, Zorin OS 18 or Debian 13. Install the .deb with your usual package manager,
-then open **Maintenance** in the application menu or run `linux-maintenance`.
-It uses the same Debian package name as version 1.1 and upgrades that installation.
-For an older system, build from source on that distribution. Use a normal user
-account and a graphical session with OpenGL, X11 or Wayland.
+1. Install [Python 3.12 x64](https://www.python.org/downloads/windows/) with **Add python.exe to PATH** selected and [Windows App Runtime 1.8 x64](https://aka.ms/windowsappsdk/1.8/latest/windowsappruntimeinstall-x64.exe).
+2. Extract **Maintenance-Windows-Python.zip** to a writable folder. Keep the assets folder with the Python files.
+3. Run **Setup.cmd** once. It creates a local Python environment in the app folder and downloads the dependencies in requirements.txt from PyPI.
+4. Open **Maintenance.cmd**. No administrator access is needed to run the app.
 
-## Use the dashboard
+This is a Python distribution. Setup requires internet access. To uninstall, remove the extracted folder including its local environment. Keep any reports you want to retain.
 
-Choose **Run diagnostics** to preview five checks. Choose **Run check** to start.
-A missing battery, unsupported update service or interrupted read is reported
-in the results. A partial report can still be reviewed and saved.
+## Debian, Ubuntu and Zorin OS
+
+Install **linux-maintenance_2.0.0-1_all.deb** with your package manager. Launch **Maintenance** from the application menu or run `linux-maintenance`. The Debian package upgrades version 1.1. It requires Python 3.10+, Tk, Pillow 9.1+ with ImageTk and DejaVu fonts. Run as a normal user.
+
+On other Linux distributions install the equivalent desktop dependencies and run `python3 -B app.py` in the extracted source folder. Use the distribution's Python for native Tk fonts.
+
+## Checks and privacy
+
+Choose **Run diagnostics** to preview a five-part report. The report includes the following readings when available.
 
 | Check | Linux | Windows |
 | --- | --- | --- |
-| System info | OS, kernel, CPU, architecture, uptime | OS, kernel, CPU, architecture, uptime |
-| Disk space | Root and home capacity, usage and available space | System and profile volume capacity and available space |
-| Memory & swap | RAM, swap counters and device table | RAM and estimated commit beyond physical memory |
-| Battery | Charge, cycles and estimated health from matching energy or charge units | Charge, charging state and AC power status |
-| Updates | Cached APT upgradable list, which may be stale | Last 20 local Windows Update history entries, including failed attempts |
+| System | OS, kernel, processor, uptime and load | OS, architecture, processor and uptime |
+| Disk | System and home filesystem capacity | System and profile volume capacity |
+| Memory | RAM, swap and swap devices | RAM and virtual memory |
+| Battery | Charge, cycles and estimated health | Charge and AC power status |
+| Updates | Cached APT listing | Up to 20 local Windows Update history entries |
 
-**Large files** is separate and excluded from reports. Pick a minimum size of
-100, 500 or 1024 MiB. The scan reads home directory metadata including hidden
-entries, skips symlinks and stays on the home filesystem. It keeps the 30 largest
-matching paths by logical size. Hard links may appear more than once and sparse
-files may occupy less storage. Scans stop at 64 levels or 120 seconds. A slow
-filesystem or Windows API call can delay cancellation until the current read returns.
+Linux runs APT with disk cache generation disabled, a 30-second timeout and a 512 KiB output cap. Lists can be stale. Windows reads local update history using a fixed PowerShell command and the Windows Update Agent. Neither check refreshes update lists or installs packages. A missing battery is common on desktops. Battery health is a firmware estimate and can differ from current charge.
 
-Nothing runs automatically. Checks never install updates, delete files or change
-system settings. The app makes no network update requests. Linux runs
-`/usr/bin/apt -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= list --upgradable`
-with a 30-second timeout and 512 KiB display limit. Windows calls the Update
-Agent's local history API. Neither check indicates that a system is fully patched.
+**Large files** is separate from diagnostics. Choose a minimum of 100, 500 or 1024 MiB. The scan reads metadata in your home folder, including hidden entries. It skips symlinks, other filesystems and Windows reparse points. It keeps the 30 largest matching paths by logical size and stops at 64 levels or 120 seconds. Hard links can appear more than once. Slow filesystem or system calls can delay cancellation.
 
-**History** retains the last 20 runs in memory, including any unsaved reports.
-Clearing it or closing the app discards these results. **Save report** lets you
-edit the full path. Check the proposed filename and byte count before choosing
-**Create report**. Existing files are never replaced. New files use mode 0600
-or stricter on Linux and inherit directory permissions on Windows. Use a private,
-local directory. Reports can contain personal paths, hardware details and update
-names. An I/O failure can leave a partial new file.
+**History** holds the latest 20 results in memory until you clear them or close the app. To keep a report, review its contents, choose **Save report**, edit the full path and confirm creation. Existing files are protected. Linux files use private permissions (0600 or stricter). Windows files inherit folder permissions. Choose a local private folder. Reports can include personal paths, hardware and package names. A failed write may leave a partial new file.
 
-## Build and test
+## Development
 
-Use Rust 1.93 or later with Cargo and a native linker. All commands start in the
-repository root. On Linux install the distribution's C build tools and desktop
-libraries. For Windows use the x64 MSVC Rust toolchain, Visual Studio C++ Build
-Tools, Windows SDK and Windows App Runtime 1.8.
+Use Python 3.10+ on Linux or Python 3.12 x64 on Windows. On Windows use the interpreter in `.venv/Scripts` after setup. From the project root run:
 
 ```sh
-cargo build --release --locked
-cargo test --release --locked
-cargo fmt --check
-cargo clippy --release --locked --all-targets -- -D warnings
+python -B -m unittest discover -s tests -v
+python -B app.py --smoke-test
+python -B app.py
 ```
 
-On Linux, run `target/release/maintenance`. To build the amd64 Debian package on
-Ubuntu 24.04 or Debian 13 run `./packaging/debian.sh`. Output is under `target/`.
+The smoke check opens the desktop, reads memory and exits. It requires a display. Build the Debian package with `./packaging/debian.sh`. The package goes into dist/.
 
-On Windows, copy the banner beside the executable before launching.
-
-```powershell
-New-Item -ItemType Directory -Force target/release/assets
-Copy-Item assets/alpine.png target/release/assets/
-Start-Process target/release/maintenance.exe
-```
-
-The Windows flag `--smoke-test` loads the dashboard, runs the memory check and
-exits after creating the result view. The GitHub Actions workflow builds each
-platform on its own runner and checks the smoke process exit code. A cross-build
-alone cannot exercise WinUI. For a Windows cross-build on Linux install the
-x86_64 MinGW-w64 compiler and use the following commands.
-
-```sh
-rustup target add x86_64-pc-windows-gnu
-cargo build --release --locked --target x86_64-pc-windows-gnu
-```
-
-Package `target/x86_64-pc-windows-gnu/release/maintenance.exe` with
-`assets/alpine.png` preserving the assets directory.
-
-## Source and credits
-
-See LICENSE for GPLv3. LICENSE.release retains the MIT notice from Linux
-Maintenance 1.1, the reference for this rewrite. The Linux build embeds Open
-Sans (Apache 2.0, see assets/OpenSans-NOTICE and assets/OpenSans-LICENSE).
+The repository includes the GPLv3 license in LICENSE. LICENSE.release preserves the MIT notice for the original Linux Maintenance collectors.
