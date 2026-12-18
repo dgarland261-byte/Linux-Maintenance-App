@@ -12,13 +12,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
-      - name: Check WinUI bindings
-        run: |
-          python -c "import windows_ui; print('WinUI imported')"
-          if ($LASTEXITCODE) { throw 'WinUI import failed' }
       - name: Launch WinUI
         shell: pwsh
         run: |
+          try {
           if (!(Get-AppxPackage Microsoft.WindowsAppRuntime.1.8)) {
             $installer = Join-Path $env:RUNNER_TEMP 'WindowsAppRuntimeInstall-x64.exe'
             Invoke-WebRequest https://aka.ms/windowsappsdk/1.8/latest/windowsappruntimeinstall-x64.exe -OutFile $installer
@@ -27,6 +24,7 @@ jobs:
             $setup = Start-Process $installer -ArgumentList '--quiet' -PassThru -Wait
             if ($setup.ExitCode -ne 0) { echo "::error::Runtime installer failed $($setup.ExitCode)"; exit 1 }
           }
+          } catch { echo "::error::Runtime setup failed $_"; exit 1 }
           $p = Start-Process python -ArgumentList '-u app.py --smoke-test' -PassThru -RedirectStandardError errors.txt -RedirectStandardOutput smoke.txt
           if (!$p.WaitForExit(90000)) { $p.Kill() }
           if (!(Select-String -Quiet -Path smoke.txt -Pattern SMOKE_OK)) {
