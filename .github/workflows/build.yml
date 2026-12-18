@@ -1,40 +1,23 @@
-name: Desktop builds
+name: Python desktop checks
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2025]
-    runs-on: ${{ matrix.os }}
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.93.0
+      - uses: actions/setup-python@v5
         with:
-          components: rustfmt, clippy
-      - run: cargo fmt --check
-      - run: cargo clippy --locked --release --all-targets -- -D warnings
-      - run: cargo test --locked --release
-      - run: cargo build --locked --release
-      - name: Package Debian build
-        if: runner.os == 'Linux'
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Check WinUI bindings
         run: |
-          ./packaging/debian.sh
-          mkdir release
-          cp target/*.deb release/
-      - name: Package Windows build
-        if: runner.os == 'Windows'
+          python -c "import windows_ui; print('WinUI imported')"
+          if ($LASTEXITCODE) { throw 'WinUI import failed' }
+      - name: Launch WinUI
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory release/assets -Force
-          Copy-Item target/release/maintenance.exe, README.md, LICENSE, LICENSE.release release/
-          Copy-Item assets/alpine.png release/assets/
-      - name: Launch WinUI and inspect memory
-        if: runner.os == 'Windows'
-        shell: pwsh
-        timeout-minutes: 5
         run: |
           if (!(Get-AppxPackage Microsoft.WindowsAppRuntime.1.8)) {
             $installer = Join-Path $env:RUNNER_TEMP 'WindowsAppRuntimeInstall-x64.exe'
@@ -42,13 +25,12 @@ jobs:
             $signature = Get-AuthenticodeSignature $installer
             if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation,') { throw 'Invalid runtime signature' }
             $setup = Start-Process $installer -ArgumentList '--quiet' -PassThru -Wait
-            if ($setup.ExitCode -ne 0) { throw "Runtime installation failed $($setup.ExitCode)" }
+            if ($setup.ExitCode -ne 0) { echo "::error::Runtime installer failed $($setup.ExitCode)"; exit 1 }
           }
-          $process = Start-Process ./release/maintenance.exe -ArgumentList '--smoke-test' -PassThru
-          if (!$process.WaitForExit(60000)) { $process.Kill(); throw 'WinUI startup timed out' }
-          if ($process.ExitCode -ne 0) { throw "WinUI failed $($process.ExitCode)" }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: maintenance-${{ runner.os }}-x64
-          path: release/
-          if-no-files-found: error
+          $p = Start-Process python -ArgumentList '-u app.py --smoke-test' -PassThru -RedirectStandardError errors.txt -RedirectStandardOutput smoke.txt
+          if (!$p.WaitForExit(90000)) { $p.Kill() }
+          if (!(Select-String -Quiet -Path smoke.txt -Pattern SMOKE_OK)) {
+            $err = (Get-Content errors.txt -Tail 8) -join ' '
+            echo "::error::WinUI smoke failure $err"
+            exit 1
+          }

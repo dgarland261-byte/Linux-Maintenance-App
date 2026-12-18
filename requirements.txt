@@ -1,0 +1,4 @@
+Pillow>=10,<14; sys_platform == "linux"
+win32more==0.8.1; sys_platform == "win32"
+win32more-microsoft-windowsappsdk==0.8.1.8.250907003; sys_platform == "win32"
+psutil>=6,<8; sys_platform == "win32"
